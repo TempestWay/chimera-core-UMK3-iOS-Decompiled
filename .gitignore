@@ -1,0 +1,12 @@
+work/
+*.ipa
+*.zip
+*.log
+*.png
+*.json
+*.chimeraProject
+*.wbx
+*.o
+*.chimeraCore
+*.sol
+Data/

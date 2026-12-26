@@ -3,6 +3,8 @@ from pathlib import Path
 os.chdir(Path(__file__).resolve().parent)
 llvm=Path(os.environ['ProgramFiles(x86)'])/'Microsoft Visual Studio/2022/BuildTools/VC/Tools/Llvm/x64/bin'
 kit=Path(os.getenv('MINIBOX','../VCOP3/kit/extern/chimera-common-minibox'))
+import notice
+notice.generate()
 flags='--target=x86_64-linux-musl -O2 -ffreestanding -fno-builtin -fno-exceptions -fno-rtti -fno-stack-protector -fno-pic -mcmodel=large -mno-red-zone -fvisibility=hidden'
 subprocess.run([llvm/'clang++.exe',*flags.split(),'-c','core.cpp','-o','core.o'],check=True)
 subprocess.run([llvm/'ld.lld.exe','-static','--build-id=sha1','-T',kit/'source/guest/linkscript.T','-o','core.wbx','core.o'],check=True)

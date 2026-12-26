@@ -53,7 +53,14 @@ sfx_volume=100
     $game=Start-Process "$runtime\umk3-game64.exe" -WorkingDirectory $runtime -WindowStyle Hidden -PassThru -RedirectStandardOutput "$PSScriptRoot\game.log" -RedirectStandardError "$PSScriptRoot\err.log"
     $app=Start-Process "$ch\chimera.exe" -WorkingDirectory $PSScriptRoot -ArgumentList $opts -PassThru -RedirectStandardOutput "$PSScriptRoot\app.log" -RedirectStandardError "$PSScriptRoot\app-err.log"
     $timer=[Diagnostics.Stopwatch]::StartNew()
+    $reader=$video.CreateViewAccessor(0,4)
+    $first=$false
+    Write-Host "UMK3 | Aguardando video do jogo x64..."
     while(!$app.WaitForExit(250)){
+        if(!$first -and $reader.ReadUInt32(0) -gt 0){
+            $first=$true
+            Write-Host "UMK3 | Video conectado."
+        }
         if($game.HasExited){throw "UMK3 exited $($game.ExitCode)"}
         if($Test -and $timer.Elapsed.TotalSeconds -gt 240){throw 'Test timeout'}
     }
@@ -67,6 +74,7 @@ sfx_volume=100
 } finally {
     if($Test -and $app -and !$app.HasExited){$app.Kill()}
     if($game -and !$game.HasExited){$game.Kill()}
+    if($reader){$reader.Dispose()}
     if($pad){$pad.Dispose()}
     if($video){$video.Dispose()}
     $lock.ReleaseMutex()

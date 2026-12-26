@@ -6,7 +6,7 @@ Não ofereço suporte nem me responsabilizo pelo uso do código.
 
 ## Iniciar
 
-Execute **Jogar.cmd** nesta pasta. O inicializador usa somente o Chimera Nightly de 12/12/2026 (414da0c9). O projeto padrão é UMK3.chimeraProject. Para criar outro, use `Jogar.cmd -Project Treino`.
+Execute **Jogar.cmd** nesta pasta. Na instalação local de 12/12, o atalho **Jogar UMK3.cmd** ao lado do chimera.exe chama esse mesmo inicializador. Se abrir o IPA pelo menu e aparecer o aviso de conexão, feche a janela e use o inicializador. O inicializador usa somente o Chimera Nightly de 12/12/2026 (414da0c9). O projeto padrão é UMK3.chimeraProject. Para criar outro, use `Jogar.cmd -Project Treino`.
 
 O diretório padrão é `D:\DOWNLOAD\UMK3-PC-0.8.6`. Para indicar outro diretório, use `-Source`. Ele deve conter o pacote de desenvolvimento UMK3-PC-0.8.6.zip e o IPA Ultimate_Mortal_Kombat__3_1.2.59_ios_3.0.ipa. Use `-IPA` para indicar o caminho do mesmo IPA com outro nome. A preparação verifica os hashes dos dois arquivos.
 
@@ -34,4 +34,4 @@ A partida e os saves do port ficam fora do miniBox. Os projetos compartilham o p
 
 ## Desenvolvimento
 
-Para gerar o core use Python 3, LLVM x64 do Visual Studio 2022 Build Tools e a variável MINIBOX apontando para o [kit miniBox a6406c9c](https://github.com/ToolAssisted-run/chimera-common-minibox/tree/a6406c9cc467be74f0d9c052066a1a9fb5e469bb). Execute `python package.py`. Para testar, execute `Jogar.cmd -Test -Project Test086` em um projeto descartável. O teste envia Start do jogador 1 e HP do jogador 2, grava frames.log e captura test.png. Os arquivos do jogo ficam fora do Git.
+Para gerar o core use Python 3 com Pillow, a fonte Segoe UI Bold do Windows, LLVM x64 do Visual Studio 2022 Build Tools e a variável MINIBOX apontando para o [kit miniBox a6406c9c](https://github.com/ToolAssisted-run/chimera-common-minibox/tree/a6406c9cc467be74f0d9c052066a1a9fb5e469bb). Execute `python package.py`. Para testar, execute `Jogar.cmd -Test -Project Test086` em um projeto descartável. O teste envia Start do jogador 1 e HP do jogador 2, grava frames.log e captura test.png. Os arquivos do jogo ficam fora do Git.

@@ -6,6 +6,7 @@ local function log(s)
 end
 movie.setreadonly(false)
 log("connected")
+memory.write_u32_le(0,0xffffffff,"Video")
 while true do
     if test then
         local n=emu.framecount()

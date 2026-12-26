@@ -10,3 +10,6 @@ work/
 *.chimeraCore
 *.sol
 Data/
+notice.h
+__pycache__/
+/Jogar UMK3.cmd

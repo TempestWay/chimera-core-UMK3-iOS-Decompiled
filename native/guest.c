@@ -12,12 +12,15 @@
 int video_w=1280,video_h=720,hide_controls,skip_intro,tablet,linear,music_level,sfx_level;
 char aspect[8]="16:9",player_name[256];
 static int portraits;
+int achievements_enabled;
+extern void gpu_begin_frame(void);
+extern int want_gpu;
 static mz_zip_archive extra;
 __asm__(".pushsection .rodata\nimages:\n.incbin \"work/n/portraits.zip\"\nimages_end:\n.popsection");
 extern const unsigned char images[],images_end[];
 static int option(const char *name,const char *value){
     char buf[64];
-    return wbx_setting_str(name,buf,sizeof buf)&&!strcmp(buf,value);
+    return wbx_setting_str(name,buf,sizeof buf)>0&&!strcmp(buf,value);
 }
 static int volume(const char *name){
     long n=wbx_setting_long(name,100);
@@ -36,6 +39,8 @@ static void configure(void){
     video_h=video_w*9/16;
     const char *ratios[]={"3:2","4:3","21:9"};
     for(int i=0;i<3;i++)if(option("aspect",ratios[i]))strcpy(aspect,ratios[i]);
+    achievements_enabled=wbx_setting_bool("achievements",0);
+    want_gpu=option("renderer","opengl-hw");
     portraits=!option("portraits","Original");
     linear=!option("filter","Nearest");
     tablet=wbx_setting_bool("ipad",0);
@@ -122,7 +127,7 @@ void SetButton(unsigned i,int on){if(i<28)buttons=(buttons&~(1u<<i))|((!!on)<<i)
 static int touch[2];
 void SetAxis(int i,int v){if((unsigned)i<2)touch[i]=v< -10000?-10000:v>10000?10000:v;}
 static void mix(void);
-void FrameAdvance(unsigned long long ticks){char *args[]={"umk3","res",NULL};frame++;game_main(2,args);mix();}
+void FrameAdvance(unsigned long long ticks){char *args[]={"umk3","res",NULL};frame++;gpu_begin_frame();game_main(2,args);mix();}
 unsigned *GetVideoBgra(void){return screen;}
 int GetVideoWidth(void){return video_w;}
 int GetVideoHeight(void){return video_h;}

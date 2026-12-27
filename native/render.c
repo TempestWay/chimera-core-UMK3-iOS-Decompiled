@@ -6,30 +6,32 @@ extern int video_w,video_h,linear;
 unsigned screen[1920*1080];
 typedef struct {int w,h;unsigned *pix;float *depth;int used;} Surface;
 static Surface tex[8192],targets[64],*cur;
+#include "gpu.h"
 static int allocid(Surface*a,int n){
     for(int i=1;i<n;i++)if(!a[i].used){a[i].used=1;return i;}
     return 0;
 }
 static void release(Surface*t){free(t->pix);free(t->depth);memset(t,0,sizeof *t);}
 static int tnew(void){return allocid(tex,8192);}
-static void tfree(int i){if(i>0)release(tex+i);}
+static void tfree(int i){if(i>0){release(tex+i);dirty[i]=1;}}
 static void upload(int i,int w,int h,int levels,const unsigned char*const*rgba){
     if(i<=0||w<=0||h<=0||w>4096||h>4096)return;
-    Surface*t=tex+i;free(t->pix);t->pix=calloc(w*h,4);t->w=w;t->h=h;
+    dirty[i]=1;Surface*t=tex+i;free(t->pix);t->pix=calloc(w*h,4);t->w=w;t->h=h;
     if(rgba&&*rgba&&t->pix)memcpy(t->pix,*rgba,w*h*4);
 }
 static void sub(int i,int x,int y,int w,int h,const void*p){
-    Surface*t=tex+i;
+    dirty[i]=1;Surface*t=tex+i;
     if(!p||!t->pix||x<0||y<0||x+w>t->w||y+h>t->h)return;
     for(int j=0;j<h;j++)memcpy(&t->pix[(y+j)*t->w+x],(unsigned*)p+j*w,w*4);
 }
 static int target(int w,int h,int samples,int depth){
     int i=allocid(targets,64);
     if(!i||w<=0||h<=0||w>4096||h>4096)return 0;
+    fb[i].w=0;
     targets[i]=(Surface){w,h,calloc(w*h,4),calloc(w*h,4),1};return i;
 }
 static void drop(int i){if(i)release(targets+i);}
-static void use(int i){cur=targets+i;}
+static void use(int i){cur=targets+i;if(gpu)bind_target(i);}
 static void size(int i,int*w,int*h){*w=targets[i].w;*h=targets[i].h;}
 static int start(void*p,int w,int h){
     targets[0]=(Surface){video_w,video_h,calloc(video_w*video_h,4),calloc(video_w*video_h,4),1};use(0);return 1;
@@ -38,6 +40,7 @@ static int lo(int a,int b){return a<b?a:b;}
 static int hi(int a,int b){return a>b?a:b;}
 static int clamp(int a,int n){return lo(n-1,hi(a,0));}
 static void clear(const rgl_rect*s,int color,const float*c,int depth,float z){
+    if(gpu){gpu_clear(s,color,c,depth,z);return;}
     unsigned px=0;
     if(color)for(int i=0;i<4;i++)px|=(unsigned)clamp(c[i]*255+0.5f,256)<<(8*i);
     for(int y=s?hi(0,s->y):0;y<(s?lo(cur->h,s->y+s->h):cur->h);y++)
@@ -77,6 +80,7 @@ static unsigned sample(Surface*t,const rgl_samp*s,float u,float v){
     return lerp8(lerp8(a[x],a[x1],fx),lerp8(b[x],b[x1],fx),fy);
 }
 static void draw(const rgl_pipe*p,const rgl_frag*f,int id,const rgl_samp*s,const rgl_rect*vp,const rgl_rect*sc,const rgl_vtx*v,int n){
+    if(gpu){gpu_draw(p,f,id,s,vp,sc,v,n);return;}
     if(p->topo!=RGL_TRIS||!cur->pix)return;
     Surface*t=tex+id;
     int left=sc?hi(0,sc->x):0,right=sc?lo(cur->w,sc->x+sc->w):cur->w;
@@ -145,6 +149,7 @@ static void draw(const rgl_pipe*p,const rgl_frag*f,int id,const rgl_samp*s,const
     }
 }
 static void blit(int i,const rgl_rect*a,int j,const rgl_rect*b,int linear){
+    if(gpu){gpu_blit(i,a,j,b,linear);return;}
     Surface*s=targets+i,*d=targets+j;
     for(int y=0;y<b->h;y++)for(int x=0;x<b->w;x++){
         int u=a->x+x*a->w/b->w,v=a->y+y*a->h/b->h;
@@ -153,17 +158,28 @@ static void blit(int i,const rgl_rect*a,int j,const rgl_rect*b,int linear){
     }
 }
 static void readpx(int i,const rgl_rect*r,unsigned char*out){
+    if(gpu){bind_target(i);gpuReadPixels(r->x,r->y,r->w,r->h,RGBA,UBYTE,out);bind_target(cur-targets);return;}
     Surface*t=targets+i;
     for(int y=0;y<r->h;y++)for(int x=0;x<r->w;x++)
         ((unsigned*)out)[y*r->w+x]=t->pix[clamp(y+r->y,t->h)*t->w+clamp(x+r->x,t->w)];
 }
 static void present(void){
-    for(int i=0;i<video_w*video_h;i++){
-        unsigned c=targets[0].pix[i];
-        screen[(video_h-1-i/video_w)*video_w+i%video_w]=0xff000000|(c&0xff00)|((c&255)<<16)|((c>>16)&255);
+    if(gpu){
+        bind_target(0);
+        gpuReadPixels(0,0,video_w,video_h,RGBA,UBYTE,targets[0].pix);
+        bind_target(cur-targets);
+    }
+    const int w=video_w,h=video_h;
+    for(int y=0;y<h;y++){
+        const unsigned *src=targets[0].pix+y*w;
+        unsigned *dst=screen+(h-1-y)*w;
+        for(int x=0;x<w;x++){
+            unsigned c=src[x];
+            dst[x]=0xff000000|(c&0xff00)|((c&255)<<16)|((c>>16)&255);
+        }
     }
 }
-static const char*device(void){return "Chimera CPU";}
+static const char*device(void){return gpu?"Chimera OpenGL":"Chimera CPU";}
 static void noop(void){}
 static void map(int n){}
 static void lights(const void*p,int n){}

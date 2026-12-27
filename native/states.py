@@ -1,5 +1,6 @@
 """Exercise repeated full states against Chimera's public engine API on Windows."""
 import ctypes as c, hashlib, os, sys, subprocess
+import json,time
 from movie import schedule, runner, ipa, core
 from pathlib import Path as P
 b=P("work/n").resolve()
@@ -14,9 +15,13 @@ def fn(name,ret,*args):
     f.restype=ret
     return f
 ptr,txt,num,size=c.c_void_p,c.c_char_p,c.c_int,c.c_uint64
-project_path=b/('states-'+hashlib.sha256(core.read_bytes()).hexdigest()[:12]+'.chimeraProject')
+gpu='--gpu' in sys.argv
+settings=dict(renderer='opengl-hw' if gpu else 'software',achievements='--achievements' in sys.argv)
+if '--fast' in sys.argv:settings.update(resolution='640x360',filter='Nearest')
+fn('gl_request',None,num)(int(gpu))
+project_path=b/('states-'+hashlib.sha256(json.dumps(settings).encode()).hexdigest()[:8]+'-'+hashlib.sha256(core.read_bytes()).hexdigest()[:12]+'.chimeraProject')
 if not project_path.exists():
-    subprocess.run([runner,'--new-project',project_path,core,'--file','rom='+str(ipa)],check=True)
+    subprocess.run([runner,'--new-project',project_path,core,'--file','rom='+str(ipa),'--settings',json.dumps(settings)],check=True)
 project=fn('project_open',ptr,txt,ptr)(os.fsencode(project_path),c.byref(err))
 assert project,err.value
 fn('project_resolve_dir',num,ptr,txt)(project,os.fsencode(rom))
@@ -53,12 +58,14 @@ def capture():
     print('state bytes',n.value,flush=True)
     return c.string_at(addr,n.value)
 target=int(sys.argv[1])
+started=time.perf_counter()
 for i in range(target):
     tick(i)
     if i%50==49:
-        print('frame',i+1,flush=True)
+        print('frame',i+1,'elapsed',round(time.perf_counter()-started,2),flush=True)
         from PIL import Image
-        Image.frombytes('RGB',(width(s),height(s)),c.string_at(video(s),width(s)*height(s)*4),'raw','BGRX').save(b/('frame%d.png'%(i+1)))
+        Image.frombytes('RGB',(width(s),height(s)),c.string_at(video(s),width(s)*height(s)*4),'raw','BGRX').save(b/(settings['renderer']+'frame%d.png'%(i+1)))
+if gpu:assert fn('session_gpu_drew',num,ptr)(s),'No GPU bridge'
 a=capture()
 ref=sequence(target,12)
 bstate=capture()

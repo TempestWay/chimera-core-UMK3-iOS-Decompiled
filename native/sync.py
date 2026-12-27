@@ -1,10 +1,13 @@
 """Test a project on the installed build across separate processes and file states."""
+import json
 import ctypes as c, hashlib, os, sys, subprocess, zipfile
 from pathlib import Path as P
 from movie import runner,ipa,row,b
 folder=runner.parents[1]
+gpu='--gpu' in sys.argv
+settings=dict(resolution='640x360',filter='Nearest',renderer='opengl-hw' if gpu else 'software')
 core=folder/'cores/UMK3-iOS-Decompiled.chimeraCore'
-b=b/('sync-'+hashlib.sha256(core.read_bytes()).hexdigest()[:12])
+b=b/('sync-'+hashlib.sha256(core.read_bytes()).hexdigest()[:12]+'-'+settings['renderer'])
 b.mkdir(exist_ok=True)
 project_path=b/'UMK3-Arcade-Sync.chimeraProject'
 assert core.read_bytes()==(b.parent/core.name).read_bytes()
@@ -19,7 +22,7 @@ if not project_path.exists():
             line='|0,0,'+''.join(chars)+'|...........|\n'
         entries.append(line)
     (b/'arcade.txt').write_text(''.join(entries))
-    subprocess.run([runner,'--new-project',project_path,core,'--file','rom='+str(ipa),'--movie',b/'arcade.txt','--settings','{"resolution":"640x360","filter":"Nearest"}'],check=True)
+    subprocess.run([runner,'--new-project',project_path,core,'--file','rom='+str(ipa),'--movie',b/'arcade.txt','--settings',json.dumps(settings)],check=True)
 dllpath=os.add_dll_directory(str(folder/'lib'))
 lib=c.CDLL(str(folder/'lib/libchimera.dll'))
 err=c.c_char_p()
@@ -29,6 +32,7 @@ def fn(name,ret,*args):
     f.restype=ret
     return f
 ptr,txt,num,size=c.c_void_p,c.c_char_p,c.c_int,c.c_uint64
+fn('gl_request',None,num)(int(gpu))
 project=fn('project_open',ptr,txt,ptr)(os.fsencode(project_path),c.byref(err))
 assert project,err.value
 fn('project_resolve_dir',num,ptr,txt)(project,os.fsencode(ipa.parent))
@@ -98,6 +102,7 @@ if mode=='replay':
             digest=hashlib.sha256(pic).hexdigest()+' '+hashlib.sha256(c.string_at(pcm,n.value*4)).hexdigest()
             assert digest==ref[j],('seek',target,j+1,digest,ref[j])
         print('seek verified',target,flush=True)
+if gpu:assert fn('session_gpu_drew',num,ptr)(s),'No GPU bridge'
 fn('session_free',None,ptr)(s)
 fn('project_free',None,ptr)(project)
 fn('movie_log_free',None,ptr)(movie)

@@ -1,20 +1,19 @@
 # UMK3 iOS Decompiled para Chimera
 
-Core experimental para Windows x64 baseado no [port de MaryNCRT](https://github.com/MaryNCRT/Ultimate-Mortal-Kombat-3-iOS-Decompiled) 0.8.6-beta e no IPA de iPhone 1.2.59.
+Core nativo experimental **0.8.6-native.1** para Windows x64. Baseado no [port 0.8.6 de MaryNCRT](https://github.com/MaryNCRT/Ultimate-Mortal-Kombat-3-iOS-Decompiled) e no IPA 1.2.59 de iPhone.
 
 Não ofereço suporte nem me responsabilizo pelo uso do código.
 
-## Iniciar
+## Criar o projeto
 
-Execute **Jogar.cmd** nesta pasta. Na instalação local de 12/12, o atalho **Jogar UMK3.cmd** ao lado do chimera.exe chama esse mesmo inicializador. Se abrir o IPA pelo menu e aparecer o aviso de conexão, feche a janela e use o inicializador. O inicializador usa somente o Chimera Nightly de 12/12/2026 (414da0c9). O projeto padrão é UMK3.chimeraProject. Para criar outro, use `Jogar.cmd -Project Treino`.
+1. Abra o Chimera Nightly de 12/12/2026 (414da0c9) e crie um projeto novo.
+2. Escolha **UMK3-iOS-Decompiled**, versão **0.8.6-native.1**.
+3. No campo UMK3 iOS 1.2.59, selecione `Ultimate_Mortal_Kombat__3_1.2.59_ios_3.0.ipa`. O arquivo testado tem 260.154.357 bytes. Salvar o projeto junto do IPA facilita a localização na reabertura.
+4. Use o TAStudio, Frame Advance, Movie e SaveState do Chimera. Os projetos da versão externa apontam para o pacote antigo. Crie um projeto novo para este core.
 
-O diretório padrão é `D:\DOWNLOAD\UMK3-PC-0.8.6`. Para indicar outro diretório, use `-Source`. Ele deve conter o pacote de desenvolvimento UMK3-PC-0.8.6.zip e o IPA Ultimate_Mortal_Kombat__3_1.2.59_ios_3.0.ipa. Use `-IPA` para indicar o caminho do mesmo IPA com outro nome. A preparação verifica os hashes dos dois arquivos.
+O motor x64 roda no miniBox. A compilação local incorpora tabelas derivadas do IPA. O jogo abre os recursos diretamente na mídia selecionada pelo projeto. Não há recompilação por projeto. Não é necessário iniciar Lua, launcher do port ou aplicativo auxiliar. A pasta legacy preserva a integração antiga para referência.
 
-Na primeira execução o launcher do port usa Zig para compilar o jogo x64 e extrair res em work. Uma cópia local do IPA fica junto ao projeto para o Chimera encontrá-la automaticamente. A compilação é compartilhada entre projetos e é refeita quando muda a integração nativa. Cada abertura ainda carrega as texturas. Não é preciso instalar dados do Vita.
-
-## Imagem e teclado
-
-O padrão é OpenGL com o preset Original, 960 × 540, 16:9 e controles de toque ocultos. Use `Jogar.cmd -Renderer vulkan -Graphics enhanced` para o modo experimental com iluminação Enhanced. A transferência de imagem em Vulkan teve desempenho muito baixo nos testes. O renderizador selecionado pertence ao jogo. Confira o renderizador efetivo em game.log.
+## Controles padrão
 
 | Ação | Jogador 1 | Jogador 2 |
 | --- | --- | --- |
@@ -23,15 +22,39 @@ O padrão é OpenGL com o preset Original, 960 × 540, 16:9 e controles de toque
 | Defesa | O | Num 9 |
 | Chutes alto e baixo | J K | Num 4 e 5 |
 | Correr e especial | L H | Num 6 e 0 |
-| Confirmar e voltar | Enter e Backspace | |
+| Selecionar e voltar | Enter e Backspace | Socos e defesa |
 | Pausa e golpes | P e M | |
+
+Na seleção de personagem, use **Enter** no retrato e **C** para tocar em **OK**. C simula o toque em uma posição fixa. Para toques livres há o botão P1 Touch e os eixos P1 Touch X e Y. As teclas podem ser remapeadas no Chimera.
 
 ## Limitações
 
-O arquivo .chimeraCore depende de Start.ps1, Prepare.ps1, bridge.h e UMK3.lua. Abrir apenas o core pelo menu do Chimera deixa o jogo externo desconectado. O script transfere a entrada e o vídeo por memória compartilhada. O motor avança um passo de 1/60 s por apresentação. A velocidade real depende do carregamento e da GPU.
+- Vídeo por software a 640 × 360. A simulação usa 60 passos por segundo de jogo. A velocidade real depende da CPU e pode ficar bem abaixo de 60 fps. A filtragem, as transparências, o recorte de triângulos e a iluminação têm diferenças visuais em relação ao port de PC. Sem Enhanced, Vulkan ou D3D12.
+- Efeitos PCM estéreo a 48 kHz. Música, recursos online, perfis persistentes e gravação em disco pelo jogo estão desativados. Use os estados do Chimera. O aviso de rede do miniBox pode aparecer ao iniciar.
+- Um estado completo de luta ocupou cerca de 307 MB antes da compressão. Evite misturar estados de versões diferentes.
 
-A partida e os saves do port ficam fora do miniBox. Os projetos compartilham o perfil do jogo. Rewind, branches, savestates e reprodução determinística da luta não são suportados. Os efeitos sonoros saem pelo jogo e a faixa de áudio do core fica silenciosa. A música está desativada na configuração de teste.
+## Compilação e testes locais
 
-## Desenvolvimento
+O pacote nativo é de uso local. O binário gerado, o IPA e os dados extraídos ficam fora do Git. O arquivo em legacy é a ponte antiga.
 
-Para gerar o core use Python 3 com Pillow, a fonte Segoe UI Bold do Windows, LLVM x64 do Visual Studio 2022 Build Tools e a variável MINIBOX apontando para o [kit miniBox a6406c9c](https://github.com/ToolAssisted-run/chimera-common-minibox/tree/a6406c9cc467be74f0d9c052066a1a9fb5e469bb). Execute `python package.py`. Para testar, execute `Jogar.cmd -Test -Project Test086` em um projeto descartável. O teste envia Start do jogador 1 e HP do jogador 2, grava frames.log e captura test.png. Os arquivos do jogo ficam fora do Git.
+O script usa o build x64 concluído do port em `D:\DOWNLOAD\UMK3-PC-0.8.6`, inclusive build/obj64/*.o.rsp e as tabelas C geradas, Python 3, LLVM x64 do Visual Studio 2022 Build Tools e o sysroot local da integração VCOP3. As dependências reutilizadas são os cabeçalhos do musl, o linkscript do miniBox, libc.a, objetos de inicialização e miniz 3.1.1. Consulte os caminhos no início de native/build.py. Os testes requerem o IPA na raiz deste checkout, Pillow e o Chimera de 12/12.
+
+Execute na raiz do repositório em PowerShell com Python 3 disponível.
+
+```powershell
+python native/build.py
+python native/package.py
+python native/movie.py 350
+python native/states.py 1550
+```
+
+O pacote gerado fica em `work/n/UMK3-iOS-Decompiled.chimeraCore`. Copie-o para a pasta cores do Chimera de 12/12. O teste de Movie grava e reproduz a entrada em projetos distintos. O de estados avança quadro a quadro e compara áudio e vídeo depois de restaurar a memória do motor.
+
+Para testar sync entre processos, use o pacote instalado idêntico ao de work/n, mantenha a cópia local do IPA na raiz do checkout e rode os comandos abaixo. O teste cria UMK3-Arcade-Sync.chimeraProject e grava uma referência de áudio e vídeo quadro a quadro. Cada execução abre o projeto em um processo novo. O carregamento de um estado em arquivo exige posicionar o Movie no quadro correspondente.
+
+```powershell
+python native/sync.py baseline
+python native/sync.py replay
+python native/sync.py 1500
+python native/sync.py 960
+```

@@ -1,0 +1,53 @@
+from pathlib import Path as P
+import os,sys,subprocess as sp,concurrent.futures as cf
+os.chdir(P(__file__).resolve().parent.parent)
+root=P('D:/DOWNLOAD/UMK3-PC-0.8.6')
+r=root/'src/runtime'
+v=P('../VCOP3/chimera-core-vcop3/build/standalone')
+m=P('../VCOP3/kit/extern/chimera-common-minibox')
+mus=m/'extern/musl'
+z=P('../VCOP3/chimera-core-vcop3/build/deps/libchdr/deps/miniz-3.1.1')
+b=P('work/n')
+b.mkdir(exist_ok=True,parents=True)
+llvm=P(os.environ['ProgramFiles(x86)'])/'Microsoft Visual Studio/2022/BuildTools/VC/Tools/Llvm/x64/bin'
+flags=f'--target=x86_64-linux-musl -std=gnu11 -O2 -ffreestanding -fno-builtin -nostdlibinc -fno-stack-protector -fno-pic -mno-red-zone -ffunction-sections -fdata-sections -ffp-contract=off -fwrapv -fno-strict-aliasing -fms-extensions -w -I{v} -isystem {mus}/arch/waterbox -isystem {mus}/arch/generic -isystem {mus}/include -I{r} -I{root}/src/decomp/lime -I{root}/src/decomp/gamecode/logic -I{r}/platform/linux-include -I{r}/render -I{z} -D_strdup=strdup -I{root}/src/thirdparty/blender -I{root}/src/thirdparty/blender/shim -D_GNU_SOURCE -DUMK3_HAVE_MK3 -DUMK3_REAL_GL -DUMK3_SHELL -DUMK3_LOW32 -DMINIZ_NO_STDIO -DMINIZ_NO_ARCHIVE_WRITING_APIS'.split()
+files=[]
+for rsp in sorted(root.glob('build/obj64/*.o.rsp')):
+    a=rsp.read_text().splitlines()
+    p=P(a[a.index('-c')+1].strip('"'))
+    if p.stem in 'win32_gl win32_audio rgl_d3d12 rgl_vk savestate'.split():continue
+    extra=['-include',str(r/'savestate.h')]+[i for i in a if i.startswith('-DUMK3_STATE') or i.startswith('-DUMK3_NO_')]
+    if p.stem=='game_main':
+        t=p.read_text(encoding='utf8').replace('acc += dt * fight_speed();','acc = 1.0 / 60.0;').replace('int main(int argc','int game_main(int argc')
+        t=t.replace('    st_init();','    g_cfg_w=640;g_cfg_h=360;g_aspect=16.0f/9;g_cfg_buttons=6;PortHideControls=1;g_cfg_skip_intro=1; st_init();')
+        t=t.replace("    long   ticks = 0;","    static long ticks = 0;").replace("    int    focused = 1,","    static int focused = 1,").replace("    double last, acc = 0.0;","    static double last, acc = 0.0; static int ready; if(ready)goto tick;")
+        t=t.replace("    while (plat_poll() && !g_quit_now) {","    ready=1; tick: while (plat_poll() && !g_quit_now) {").replace("        pace_frame();","        return 0;")
+        p=b/'game_main.c'
+        if not p.exists() or p.read_text(encoding='utf8')!=t:p.write_text(t,encoding='utf8')
+    if p.stem=='lime_platform':
+        t=p.read_text(encoding='utf8').replace('2048u << 20, 1536u << 20, 1024u << 20, 768u << 20,','')
+        t=t.replace('640u << 20, 512u << 20, 384u << 20,','384u << 20,')
+        p=b/'lime_platform.c'
+        if not p.exists() or p.read_text(encoding='utf8')!=t:p.write_text(t,encoding='utf8')
+    files.append((p,extra))
+files.extend((p,[]) for p in [z/'miniz.c',*P('native').glob('*.c')])
+def obj(p):return b/((p.parent.parent.name+'_' if p.stem.lower()=='events' else '')+p.stem+'.o')
+def compile_one(item):
+    p,extra=item
+    o=obj(p)
+    if o.exists() and o.stat().st_mtime>max(p.stat().st_mtime,P(__file__).stat().st_mtime):return True
+    if p.stem in ('moves','mkcanned'):
+        ir=o.with_suffix('.ll')
+        sp.run([llvm/'clang.exe',*flags,*extra,'-fno-jump-tables','-S','-emit-llvm',p,'-o',ir],check=True)
+        q=sp.run([llvm/'clang.exe','--target=x86_64-linux-musl','-c',ir,'-o',o],capture_output=True)
+    else:q=sp.run([llvm/'clang.exe',*flags,*extra,'-c',p,'-o',o],capture_output=True)
+    (b/(p.stem+'.log')).write_bytes(q.stderr)
+    if q.returncode:print(p.name,q.stderr.decode(errors='replace').split('error:')[-1][:90],flush=True)
+    return not q.returncode
+with cf.ThreadPoolExecutor(6) as pool:
+    if not all(list(pool.map(compile_one,files))):sys.exit(1)
+link=(m/'source/guest/linkscript.T').read_text().replace('0x36f00000000','0x400000')
+(b/'link.T').write_text(link)
+api='Init FrameAdvance SetButton SetAxis GetLoadError GetVideoBgra GetVideoWidth GetVideoHeight GetAudio GetAudioSampleCount GetMemoryDomainCount GetMemoryDomainName GetMemoryDomainPtr GetMemoryDomainSize GetMemoryDomainWritable __wbxsysinfo'
+args=['--wrap=fopen','--wrap=fclose','--wrap=stat','-static','--gc-sections','--error-limit=0','--build-id=sha1','-T',b/'link.T',*[x for n in api.split() for x in ('-u',n)],*sorted((v/'startup').glob('*.o')),*[obj(p) for p,_ in files],v/'libc.a','-o',b/'core.wbx']
+sp.run([llvm/'ld.lld.exe',*args],check=True)

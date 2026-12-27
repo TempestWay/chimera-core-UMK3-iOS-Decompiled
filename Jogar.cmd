@@ -1,6 +1,5 @@
 @echo off
 setlocal
-set "PSModulePath=%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules"
-cd /d "%~dp0"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Start.ps1" %*
-if errorlevel 1 pause
+set "CH=H:\EMULADORES\chimera Nightly 2026-12-12 (414da0c9)"
+cd /d "%CH%" || exit /b 1
+"%CH%\chimera.exe"

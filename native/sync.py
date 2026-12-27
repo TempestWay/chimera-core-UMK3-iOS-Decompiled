@@ -4,8 +4,10 @@ from pathlib import Path as P
 from movie import runner,ipa,row,b
 folder=runner.parents[1]
 core=folder/'cores/UMK3-iOS-Decompiled.chimeraCore'
-project_path=P('UMK3-Arcade-Sync.chimeraProject').resolve()
-assert core.read_bytes()==(b/core.name).read_bytes()
+b=b/('sync-'+hashlib.sha256(core.read_bytes()).hexdigest()[:12])
+b.mkdir(exist_ok=True)
+project_path=b/'UMK3-Arcade-Sync.chimeraProject'
+assert core.read_bytes()==(b.parent/core.name).read_bytes()
 if not project_path.exists():
     entries=[]
     for i in range(1800):
@@ -17,7 +19,7 @@ if not project_path.exists():
             line='|0,0,'+''.join(chars)+'|...........|\n'
         entries.append(line)
     (b/'arcade.txt').write_text(''.join(entries))
-    subprocess.run([runner,'--new-project',project_path,core,'--file','rom='+str(ipa),'--movie',b/'arcade.txt'],check=True)
+    subprocess.run([runner,'--new-project',project_path,core,'--file','rom='+str(ipa),'--movie',b/'arcade.txt','--settings','{"resolution":"640x360","filter":"Nearest"}'],check=True)
 dllpath=os.add_dll_directory(str(folder/'lib'))
 lib=c.CDLL(str(folder/'lib/libchimera.dll'))
 err=c.c_char_p()

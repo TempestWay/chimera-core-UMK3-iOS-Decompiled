@@ -8,8 +8,42 @@
 #include "miniz.h"
 #include "platform/platform.h"
 #include "render/rgl.h"
-#define W 640
-#define H 360
+#include "waterbox_settings.h"
+int video_w=1280,video_h=720,hide_controls,skip_intro,tablet,linear,music_level,sfx_level;
+char aspect[8]="16:9",player_name[256];
+static int portraits;
+static mz_zip_archive extra;
+__asm__(".pushsection .rodata\nimages:\n.incbin \"work/n/portraits.zip\"\nimages_end:\n.popsection");
+extern const unsigned char images[],images_end[];
+static int option(const char *name,const char *value){
+    char buf[64];
+    return wbx_setting_str(name,buf,sizeof buf)&&!strcmp(buf,value);
+}
+static int volume(const char *name){
+    long n=wbx_setting_long(name,100);
+    return n>=0&&n<=100?n:100;
+}
+static void configure(void){
+    char json[4096]={0};
+    int settings=open("settings",O_RDONLY);
+    if(settings>=0){read(settings,json,sizeof json-1);close(settings);}
+    wbx_settings_use_buffer(json,strlen(json));
+    wbx_setting_str("username",player_name,sizeof player_name);
+    if(option("resolution","640x360"))video_w=640;
+    if(option("resolution","960x540"))video_w=960;
+    if(option("resolution","1600x900"))video_w=1600;
+    if(option("resolution","1920x1080"))video_w=1920;
+    video_h=video_w*9/16;
+    const char *ratios[]={"3:2","4:3","21:9"};
+    for(int i=0;i<3;i++)if(option("aspect",ratios[i]))strcpy(aspect,ratios[i]);
+    portraits=!option("portraits","Original");
+    linear=!option("filter","Nearest");
+    tablet=wbx_setting_bool("ipad",0);
+    hide_controls=!wbx_setting_bool("controls",0);
+    skip_intro=wbx_setting_bool("intro",1);
+    music_level=volume("music");sfx_level=volume("sfx");
+    wbx_settings_use_file();
+}
 static int fd;
 static mz_zip_archive zip;
 static char error[256];
@@ -36,7 +70,13 @@ static int mount(void){
     return 1;
 }
 static struct {FILE *fp;void *data;} opened[64];
-static int lookup(const char *path){
+static int lookup(const char *path,mz_zip_archive **archive){
+    *archive=&zip;
+    const char *pic=strstr(path,"aditional textures/");
+    if(pic){
+        *archive=&extra;
+        return portraits?mz_zip_reader_locate_file(&extra,pic+strlen("aditional textures/"),NULL,0):-1;
+    }
     while(!strncmp(path,"./",2))path+=2;
     if(strncmp(path,"res/",4))return -1;
     char s[512];
@@ -47,11 +87,11 @@ static int lookup(const char *path){
 }
 FILE *__wrap_fopen(const char *path,const char *mode){
     if(!path||*mode!='r')return NULL;
-    int k=lookup(path);
+    mz_zip_archive *archive;int k=lookup(path,&archive);
     if(k<0)return NULL;
     for(int i=0;i<64;i++)if(!opened[i].fp){
         size_t len;
-        void *data=mz_zip_reader_extract_to_heap(&zip,k,&len,0);
+        void *data=mz_zip_reader_extract_to_heap(archive,k,&len,0);
         if(!data)return NULL;
         FILE *f=fmemopen(data,len,"rb");
         if(!f){free(data);return NULL;}
@@ -67,16 +107,16 @@ int __wrap_fclose(FILE *f){
     return __real_fclose(f);
 }
 int __wrap_stat(const char *path,struct stat *st){
-    int id=lookup(path);if(id<0)return -1;
+    mz_zip_archive *archive;int id=lookup(path,&archive);if(id<0)return -1;
     mz_zip_archive_file_stat s;
-    if(!mz_zip_reader_file_stat(&zip,id,&s))return -1;
+    if(!mz_zip_reader_file_stat(archive,id,&s))return -1;
     memset(st,0,sizeof *st);st->st_mode=S_IFREG|0444;st->st_size=s.m_uncomp_size;return 0;
 }
 static unsigned buttons,frame;
 static short pcm[1600];
-extern unsigned screen[H*W];
+extern unsigned screen[];
 extern int game_main(int,char**);
-int Init(void){return mount();}
+int Init(void){configure();return mount()&&mz_zip_reader_init_mem(&extra,images,(uintptr_t)images_end-(uintptr_t)images,0);}
 const char *GetLoadError(void){return error;}
 void SetButton(unsigned i,int on){if(i<28)buttons=(buttons&~(1u<<i))|((!!on)<<i);}
 static int touch[2];
@@ -84,8 +124,8 @@ void SetAxis(int i,int v){if((unsigned)i<2)touch[i]=v< -10000?-10000:v>10000?100
 static void mix(void);
 void FrameAdvance(unsigned long long ticks){char *args[]={"umk3","res",NULL};frame++;game_main(2,args);mix();}
 unsigned *GetVideoBgra(void){return screen;}
-int GetVideoWidth(void){return W;}
-int GetVideoHeight(void){return H;}
+int GetVideoWidth(void){return video_w;}
+int GetVideoHeight(void){return video_h;}
 short *GetAudio(void){return pcm;}
 int GetAudioSampleCount(void){return 800;}
 int GetMemoryDomainCount(void){return 1;}
@@ -96,11 +136,11 @@ int GetMemoryDomainWritable(int i){return 0;}
 bool plat_swap(void){rgl_present();return true;}
 int plat_open_borderless;
 void (*plat_ask_hook)(int);
-bool plat_open(const char*t,int w,int h){rgl_renderer=RGL_VULKAN;return rgl_open(NULL,W,H);}
+bool plat_open(const char*t,int w,int h){rgl_renderer=RGL_VULKAN;return rgl_open(NULL,video_w,video_h);}
 void *plat_gl_proc(const char *s){return rgl_proc(s);}
-void plat_size(int*w,int*h){if(w)*w=W;if(h)*h=H;}
-int plat_mouse(int*x,int*y){if(buttons&(1u<<26)){*x=290;*y=260;return 1;}
-    *x=(touch[0]+10000)*(W-1)/20000;*y=(touch[1]+10000)*(H-1)/20000;
+void plat_size(int*w,int*h){if(w)*w=video_w;if(h)*h=video_h;}
+int plat_mouse(int*x,int*y){if(buttons&(1u<<26)){*x=video_w*290/640;*y=video_h*260/360;return 1;}
+    *x=(touch[0]+10000)*(video_w-1)/20000;*y=(touch[1]+10000)*(video_h-1)/20000;
     return buttons>>27&1;}
 double plat_time(void){return frame/60.0;}
 int plat_refresh_hz(void){return 60;}
@@ -125,9 +165,9 @@ void st_free_any(void*p){free(p);}
 #define NOOP(name) void name(void){}
 NOOP(plat_input_used) NOOP(plat_fullscreen) NOOP(plat_fullscreen_exclusive)
 NOOP(plat_close) NOOP(plat_quit) NOOP(plat_audio_list) NOOP(plat_monitor_list)
-NOOP(plat_pad_list) NOOP(plat_text_clear) NOOP(plat_music_stop) NOOP(plat_audio_update)
+NOOP(plat_pad_list) NOOP(plat_text_clear)  NOOP(plat_audio_update)
 int plat_mouse_buttons(void){return (buttons>>26)!=0;} OFF(plat_mouse_wheel) int plat_key_any(void){return !!(buttons&0x3ffffff);} int plat_key_backspace(void){return buttons>>14&1;}
-OFF(plat_monitor) OFF(plat_music_playing) OFF(ui_font_ok)
+OFF(plat_monitor)  OFF(ui_font_ok)
 int plat_monitor_count(void){return 1;}
 int plat_key_bound(int i){return i;}
 void plat_key_label(int k,char *s,int n){snprintf(s,n,"%s",k==PK_OK?"Enter":k==PK_BACK?"Back":"");}
@@ -142,10 +182,7 @@ void plat_wait_until(double t){}
 void plat_audio_device(const char*s){}
 const char*plat_audio_device_name(void){return "";}
 int plat_audio_names(char (*out)[64],int n){return 0;}
-void plat_music_section(double a,double b,int c){}
-void plat_music_volume(float v){}
-void plat_music_play(const char*s,int n){}
-int plat_mp3_load_u8(const char*s,unsigned char**o,int*f,int*r){return 0;}
+void music_sample(int *left,int *right);
 int plat_text_take(char*s,int n){return 0;}
 int plat_clipboard_text(char*s,int n){return 0;}
 int plat_clipboard_set(const char*s){return 0;}
@@ -198,7 +235,10 @@ static void mix(void){
             sum+=(int)((v->data[v->pos>>32]-128)*256*v->gain);
             v->pos+=v->step;if(v->pos>>32>=v->len)v->data=NULL;
         }
-        pcm[2*i]=pcm[2*i+1]=sum>32767?32767:sum< -32768?-32768:sum;
+        int l=sum,r=sum;
+        music_sample(&l,&r);
+        pcm[2*i]=l>32767?32767:l< -32768?-32768:l;
+        pcm[2*i+1]=r>32767?32767:r< -32768?-32768:r;
     }
 }
 

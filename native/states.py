@@ -58,7 +58,7 @@ for i in range(target):
     if i%50==49:
         print('frame',i+1,flush=True)
         from PIL import Image
-        Image.frombytes('RGB',(640,360),c.string_at(video(s),640*360*4),'raw','BGRX').save(b/('frame%d.png'%(i+1)))
+        Image.frombytes('RGB',(width(s),height(s)),c.string_at(video(s),width(s)*height(s)*4),'raw','BGRX').save(b/('frame%d.png'%(i+1)))
 a=capture()
 ref=sequence(target,12)
 bstate=capture()

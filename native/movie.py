@@ -21,7 +21,7 @@ def main(n):
     for name in ['record','replay']:
         proj=b/f'{name}{n}.chimeraProject'
         raw=b/f'{name}{n}.tga'
-        sp.run([runner,'--new-project',proj,core,'--file','rom='+str(ipa),'--movie',src],check=True)
+        sp.run([runner,'--new-project',proj,core,'--file','rom='+str(ipa),'--movie',src,'--settings','{"resolution":"640x360","filter":"Nearest"}'],check=True)
         cmd=[runner,'--project',proj,core,'--files',ipa.parent,'--frames',str(n),'--final-screenshot',raw]
         if name=='record':
             src=b/'recorded.txt'

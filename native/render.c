@@ -2,9 +2,8 @@
 #include <stdlib.h>
 #include <math.h>
 #include <string.h>
-#define W 640
-#define H 360
-unsigned screen[W*H];
+extern int video_w,video_h,linear;
+unsigned screen[1920*1080];
 typedef struct {int w,h;unsigned *pix;float *depth;int used;} Surface;
 static Surface tex[8192],targets[64],*cur;
 static int allocid(Surface*a,int n){
@@ -33,7 +32,7 @@ static void drop(int i){if(i)release(targets+i);}
 static void use(int i){cur=targets+i;}
 static void size(int i,int*w,int*h){*w=targets[i].w;*h=targets[i].h;}
 static int start(void*p,int w,int h){
-    targets[0]=(Surface){W,H,calloc(W*H,4),calloc(W*H,4),1};use(0);return 1;
+    targets[0]=(Surface){video_w,video_h,calloc(video_w*video_h,4),calloc(video_w*video_h,4),1};use(0);return 1;
 }
 static int lo(int a,int b){return a<b?a:b;}
 static int hi(int a,int b){return a>b?a:b;}
@@ -55,6 +54,27 @@ static int factor(int mode,int sa,int da,int s,int d){
 static int coord(float f,int n,int edge){
     if(!edge && (f<0 || f>=1))f-=__builtin_floorf(f);
     return clamp((int)(f*n),n);
+}
+static unsigned lerp8(unsigned x,unsigned y,unsigned f){
+    const unsigned m=0xff00ff;
+    unsigned rb=(x&m)*(256-f)+(y&m)*f+0x800080;
+    unsigned ga=((x>>8)&m)*(256-f)+((y>>8)&m)*f+0x800080;
+    return ((rb>>8)&m)|(ga&0xff00ff00);
+}
+static int pair(float u,int n,int edge,int *next,unsigned *weight){
+    float x=u*n-.5f;
+    int i=(int)__builtin_floorf(x);
+    *weight=(unsigned)((x-i)*256);
+    if(edge){*next=clamp(i+1,n);return clamp(i,n);}
+    if(i<0||i>=n){i%=n;if(i<0)i+=n;}
+    *next=i+1==n?0:i+1;return i;
+}
+static unsigned sample(Surface*t,const rgl_samp*s,float u,float v){
+    int x1,y1;unsigned fx,fy;
+    int x=pair(u,t->w,s->wrap_s_clamp,&x1,&fx);
+    int y=pair(v,t->h,s->wrap_t_clamp,&y1,&fy);
+    unsigned *a=t->pix+y*t->w,*b=t->pix+y1*t->w;
+    return lerp8(lerp8(a[x],a[x1],fx),lerp8(b[x],b[x1],fx),fy);
 }
 static void draw(const rgl_pipe*p,const rgl_frag*f,int id,const rgl_samp*s,const rgl_rect*vp,const rgl_rect*sc,const rgl_vtx*v,int n){
     if(p->topo!=RGL_TRIS||!cur->pix)return;
@@ -89,7 +109,8 @@ static void draw(const rgl_pipe*p,const rgl_frag*f,int id,const rgl_samp*s,const
             a*=norm;b*=norm;c*=norm;}
 #define INTERP(field) (a*v[0].field+b*v[1].field+c*v[2].field)
             unsigned src=~0u,dst=cur->pix[k];
-            if(f->tex_mode&&t->pix){
+            if(linear&&f->tex_mode&&t->pix)src=sample(t,s,INTERP(u),INTERP(v));
+            else if(f->tex_mode&&t->pix){
                 int u=coord(INTERP(u),t->w,s->wrap_s_clamp),vv=coord(INTERP(v),t->h,s->wrap_t_clamp);
                 src=t->pix[vv*t->w+u];
             }
@@ -137,9 +158,9 @@ static void readpx(int i,const rgl_rect*r,unsigned char*out){
         ((unsigned*)out)[y*r->w+x]=t->pix[clamp(y+r->y,t->h)*t->w+clamp(x+r->x,t->w)];
 }
 static void present(void){
-    for(int i=0;i<W*H;i++){
+    for(int i=0;i<video_w*video_h;i++){
         unsigned c=targets[0].pix[i];
-        screen[(H-1-i/W)*W+i%W]=0xff000000|(c&0xff00)|((c&255)<<16)|((c>>16)&255);
+        screen[(video_h-1-i/video_w)*video_w+i%video_w]=0xff000000|(c&0xff00)|((c&255)<<16)|((c>>16)&255);
     }
 }
 static const char*device(void){return "Chimera CPU";}
